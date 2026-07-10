@@ -1,10 +1,9 @@
-# @maton/sdk
+# Maton TS SDK
 
 ![npm version](https://img.shields.io/npm/v/@maton/sdk)
 ![Release](https://github.com/maton-ai/maton-ts/actions/workflows/release.yml/badge.svg)
 
-Official TypeScript / JavaScript SDK for [Maton](https://maton.ai) — connect
-and automate apps (Gmail, Slack, GitHub, Notion, HubSpot, and more).
+Official TypeScript / JavaScript SDK for [Maton](https://maton.ai) — connect and automate apps (Gmail, Slack, GitHub, Notion, HubSpot, and more).
 
 ## Install
 
@@ -15,9 +14,6 @@ pnpm add @maton/sdk
 # or
 yarn add @maton/sdk
 ```
-
-Requires Node 18+ (uses native `fetch`). Ships dual ESM + CJS with TypeScript
-types.
 
 ## Quickstart
 
@@ -126,8 +122,7 @@ endpoint covered by Maton's gateway.
 
 ## Reliability
 
-Every call goes through a `fetch`-based client with automatic retries. The
-defaults are configurable on the constructor:
+Every call goes through a `fetch`-based client with automatic retries. The defaults are configurable on the constructor:
 
 ```ts
 const maton = new Maton({
@@ -138,14 +133,11 @@ const maton = new Maton({
 });
 ```
 
-Retries fire on connection errors and on `429 / 500 / 502 / 503 / 504`; other
-4xx/5xx surface immediately. Backoff is truncated exponential with full jitter
-(botocore standard mode), and honors a server-provided `Retry-After` header.
+Retries fire on connection errors and on `429 / 500 / 502 / 503 / 504`; other 4xx/5xx surface immediately. Backoff is truncated exponential with full jitter (botocore standard mode), and honors a server-provided `Retry-After` header.
 
 ## Errors
 
-All failures raise a subclass of `MatonError`, each carrying `statusCode`,
-`requestId`, and the parsed `body`:
+All failures raise a subclass of `MatonError`, each carrying `statusCode`, `requestId`, and the parsed `body`:
 
 ```ts
 import { Maton, MatonError, TooManyRequestsError } from "@maton/sdk";
@@ -173,9 +165,7 @@ The hierarchy mirrors the gateway's status mapping:
 | `InternalServerError` | 5xx or unexpected upstream response |
 | `APIConnectionError` | transport failure / timeout (original via `cause`) |
 
-A handful of apps wrap their vendor-specific error envelopes (e.g. a GraphQL
-`errors` array or a Slack `ok: false` payload) in a dedicated subclass, so you
-can catch them by app while still falling back to `MatonError`:
+A handful of apps wrap their vendor-specific error envelopes (e.g. a GraphQL `errors` array or a Slack `ok: false` payload) in a dedicated subclass, so you can catch them by app while still falling back to `MatonError`:
 
 | Error | App |
 |---|---|
