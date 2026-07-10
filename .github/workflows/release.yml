@@ -1,0 +1,184 @@
+name: Release
+run-name: ${{ inputs.tag_name }} / ${{ inputs.environment }}
+
+# Builds @maton/sdk from source in maton-ai/maton-ts-internal (private) and
+# publishes it to npm + creates the GitHub Release here. Running in this public
+# repo lets us use free GitHub build-provenance attestations (npm --provenance).
+#
+# Triggering: workflow_dispatch only. Public repo + private source means we must
+# never expose the maton-ts-internal checkout token to untrusted PR code.
+#
+# Provide a tag_name like v1.2.3; it must match the version in the private
+# repo's package.json, and there must be a matching CHANGELOG.md section.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  attestations: write
+  contents: write
+  id-token: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag, e.g. v1.2.3"
+        required: true
+        type: string
+      environment:
+        default: production
+        type: environment
+
+jobs:
+  validate-tag-name:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate tag name format
+        run: |
+          if [[ ! "${{ inputs.tag_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid tag name format. Must be in the form v1.2.3 (optionally with a -prerelease suffix)."
+            exit 1
+          fi
+
+  release:
+    needs: validate-tag-name
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Checkout this repo (maton-ai/maton-ts)
+        uses: actions/checkout@v4
+        with:
+          path: public
+
+      - name: Generate cross-repo token
+        id: cross_repo_token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: maton-ai
+          repositories: maton-ts-internal
+
+      - name: Checkout maton-ts-internal source
+        uses: actions/checkout@v4
+        with:
+          repository: maton-ai/maton-ts-internal
+          token: ${{ steps.cross_repo_token.outputs.token }}
+          path: src
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify tag matches package.json version
+        working-directory: ./src
+        env:
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "$VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::tag_name ($VERSION) does not match package.json version ($PKG_VERSION). Bump package.json in maton-ts-internal first."
+            exit 1
+          fi
+
+      - name: Ensure release does not already exist
+        working-directory: ./public
+        env:
+          TAG_NAME: ${{ inputs.tag_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "::error::Release $TAG_NAME already exists."
+            exit 1
+          fi
+
+      - name: Install, lint, typecheck, test, build
+        working-directory: ./src
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\["ver"\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' src/CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::No CHANGELOG.md section found for [$VERSION]. Add a '## [$VERSION] - YYYY-MM-DD' section before releasing."
+            exit 1
+          fi
+          echo "--- release notes ---"
+          cat release-notes.md
+
+      - name: Publish to npm
+        if: inputs.environment == 'production'
+        working-directory: ./src
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          args=( --provenance --access public )
+          if [[ $TAG_NAME == *-* ]]; then
+            args+=( --tag next )
+          fi
+          npm publish "${args[@]}"
+
+      - name: Mirror CHANGELOG.md to this public repo
+        env:
+          DO_PUBLISH: ${{ inputs.environment == 'production' }}
+          GIT_COMMITTER_NAME: maton automation
+          GIT_AUTHOR_NAME: maton automation
+          GIT_COMMITTER_EMAIL: noreply@maton.ai
+          GIT_AUTHOR_EMAIL: noreply@maton.ai
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          cp src/CHANGELOG.md public/CHANGELOG.md
+          git -C public add CHANGELOG.md
+          if git -C public diff --quiet --cached; then
+            echo "CHANGELOG.md unchanged, skipping commit"
+            exit 0
+          fi
+          git -C public commit -m "maton-ts ${TAG_NAME#v}"
+          if [ "$DO_PUBLISH" = "true" ]; then
+            for i in 1 2 3; do
+              git -C public push && break
+              echo "push rejected, rebasing on remote (attempt $i)"
+              git -C public pull --rebase
+            done
+          else
+            echo "(staging) would push:"
+            git -C public log --oneline @{upstream}..
+            git -C public diff --name-status @{upstream}..
+          fi
+
+      - name: Create the GitHub Release
+        if: inputs.environment == 'production'
+        working-directory: ./public
+        env:
+          TAG_NAME: ${{ inputs.tag_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          release_args=(
+            "$TAG_NAME"
+            --repo "$GITHUB_REPOSITORY"
+            --target main
+            --title "Maton JS SDK ${TAG_NAME#v}"
+            --notes-file "$GITHUB_WORKSPACE/release-notes.md"
+          )
+          if [[ $TAG_NAME == *-* ]]; then
+            release_args+=( --prerelease )
+          fi
+          gh release create "${release_args[@]}"
