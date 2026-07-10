@@ -1,4 +1,4 @@
-# Maton TS SDK
+# Maton JS SDK
 
 ![npm version](https://img.shields.io/npm/v/@maton/sdk)
 ![Release](https://github.com/maton-ai/maton-ts/actions/workflows/release.yml/badge.svg)
