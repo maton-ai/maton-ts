@@ -5,6 +5,25 @@ All notable changes to `@maton/sdk` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-09-02
+
+### Changed
+
+- `maton.api.*` now takes a single endpoint path, matching the Maton CLI
+  (`maton api /google-mail/gmail/v1/...`, `maton api /connections`). A relative
+  path is joined onto `baseUrl` by the transport, so
+  `maton.api.post("/google-mail/gmail/v1/users/me/messages/send", { json })`
+  replaces the former `("google-mail", "/gmail/v1/...")` pair. A single absolute
+  URL is still sent verbatim with your Maton credential attached, with an
+  optional `path` appended to that host.
+
+### Deprecated
+
+- The two-argument `api.*(app, path)` form still resolves through the gateway
+  but emits a one-time `DeprecationWarning` pointing at the single-path spelling.
+  It is removed in 1.0; fold the app and upstream path into one leading-slash
+  path instead.
+
 ## [0.3.0] - 2026-08-31
 
 ### Added
