@@ -5,6 +5,44 @@ All notable changes to `@maton/sdk` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-11-26
+
+### Added
+
+- `maton.logs` reads your account's logs: `list` for a page of `GET /logs`,
+  taking its parameters (`from`, `to`, `query`, `sort`, `limit`, `nextToken`),
+  and `tail` to follow new logs as they arrive, like `maton log tail`.
+- `maton.requests` reads the API requests Maton records: `list` / `iter` for
+  summaries, filtered by `app`, `source`, `connectionId`, `method`, `status`
+  (`404`, `"5xx"`, `">=400"`), and `search`; `get` for one request in full with
+  its headers and bodies; and `query` for a SQL `SELECT` over all of them.
+- `maton.metrics.query` aggregates requests and logs as totals or a time series.
+  The shorthand (`aggregation`, `metric`, `groupBy`, ...) describes one query
+  like `maton metric query`; `queries` and `formulas` take the full body.
+- `maton.logs`, `maton.requests`, and `maton.metrics` take the API's `from` /
+  `to`: epoch milliseconds or an ISO 8601 string, sent as is, or a `Date`.
+- `maton.context` runs GraphQL against the objects observed in your connected
+  apps: `maton.context.graphql(...)` for a query or mutation and
+  `maton.context.graphql.paginate(...)` to follow a query's `$endCursor` across
+  pages, matching `maton context graphql --paginate`. The new optional peer
+  `graphql` parses the query so the `pageInfo` of the field taking
+  `$endCursor` is followed. GraphQL errors throw the new `ContextError`,
+  carrying the server's `errors` and any partial `data`.
+
+### Deprecated
+
+- `maton.functions.runs.logs.tail({ pollIntervalMs })` is now `intervalMs`, the
+  name `maton.logs.tail` and `maton.triggers.events.watch` use. `pollIntervalMs`
+  still works with a deprecation warning (`intervalMs` wins when both are
+  given) and will be removed in 1.0.
+
+### Changed
+
+- `maton.functions.runs.logs.tail` and `maton.triggers.events.watch` reject an
+  `intervalMs` that is not a positive number of ms up to 2^31 - 1, as
+  `maton.logs.tail` does; `setTimeout` would otherwise fire at once and poll
+  in a tight loop.
+
 ## [0.3.1] - 2026-09-02
 
 ### Changed
